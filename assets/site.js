@@ -39,10 +39,25 @@
   const visible = (list) => (list || []).filter((e) => e && e.status !== 'draft');
   const byNewest = (a, b) => String(b.updated || b.released || '').localeCompare(String(a.updated || a.released || '')) || String(a.title).localeCompare(String(b.title));
   function prose(text) {
+    // Addresses are found in the raw text and each piece is escaped on its own, so an escaped quote can never become part of a link.
+    // An address ends at a space, a quote or an angle bracket. Trailing punctuation and an unmatched ')' are not part of it.
+    const text1 = (t) => esc(t).replace(/\n/g, '<br>');
     return String(text).trim().split(/\n\s*\n/).map((para) => {
-      let safe = esc(para).replace(/\n/g, '<br>');
-      safe = safe.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]])/g, '<a href="$1" rel="noopener">$1</a>');
-      return '<p>' + safe + '</p>';
+      let out = '', last = 0, m;
+      const re = /https?:\/\/[^\s<>"']+/g;
+      while ((m = re.exec(para))) {
+        let url = m[0];
+        for (;;) {
+          const end = url.slice(-1);
+          const open = url.split('(').length, close = url.split(')').length;
+          if (/[.,;:!?\]}]/.test(end) || (end === ')' && close > open)) url = url.slice(0, -1); else break;
+        }
+        if (!/^https?:\/\/./.test(url)) { re.lastIndex = m.index + 1; continue; }
+        out += text1(para.slice(last, m.index)) + `<a href="${esc(url)}" rel="noopener">${esc(url)}</a>`;
+        last = m.index + url.length;
+        re.lastIndex = last;
+      }
+      return '<p>' + out + text1(para.slice(last)) + '</p>';
     }).join('');
   }
   // A visually hidden status line, so screen reader users hear that a copy worked.
@@ -144,11 +159,22 @@
   const newBadge = (e) => (visit.isNew(e) ? ' <span class="new-badge">New</span>' : '');
 
   const entryHref = (regKey, e) => link(e.url || `entry.html?registry=${encodeURIComponent(regKey)}&id=${encodeURIComponent(e.id)}`);
-  const refHref = (ctx, ref) => (ref.site && ref.site !== ctx.siteKey
-    ? `${SITES[ref.site]}/entry.html?registry=${encodeURIComponent(ref.registry)}&id=${encodeURIComponent(ref.id)}`
+  // The other registry site: next to this one on localhost previews (/xurbanai, /urbanprobe), the live address otherwise.
+  const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const siteBase = (key) => (LOCAL ? '/' + key : SITES[key]);
+  const refHref = (ctx, ref) => (ref.site && ref.site !== ctx.siteKey && SITES[ref.site]
+    ? `${siteBase(ref.site)}/entry.html?registry=${encodeURIComponent(ref.registry)}&id=${encodeURIComponent(ref.id)}${example ? '&src=example' : ''}`
     : link(`entry.html?registry=${encodeURIComponent(ref.registry)}&id=${encodeURIComponent(ref.id)}`));
+  // The other site's registry and schema, read once, so a related entry there can show its title, summary and registry label.
+  const siblings = {};
+  const sibling = (key) => siblings[key] || (siblings[key] = Promise.all([
+    getJSON(siteBase(key) + '/data/' + (example ? 'examples/registry.json' : 'registry.json')),
+    getJSON(siteBase(key) + '/data/schema.json'),
+  ]).then(([data, schema]) => ({ data, reg: Object.fromEntries((schema['x-registries'] || []).map((r) => [r.key, r])) })));
   const findEntry = (ctx, registry, id) => (ctx.data[registry] || []).find((x) => x.id === id && x.status !== 'draft');
   const themeChip = (ctx, slug) => { const t = ctx.theme[slug]; return t ? `<a class="tag theme" href="${CCC}/theme.html?t=${t.slug}" title="Theme hub on the City Computing Collective">${esc(t.label)}</a>` : ''; };
+  // Only a result marked verified (reproduced from the released artifacts) is ranked. Baselines are reference rows, never ranked.
+  const isRanked = (r) => r.verified === true && !r.baseline;
   const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
   // follow.js lets links activate natively, and a link does not react to Space. Triggers styled as buttons should.
   document.addEventListener('keydown', (ev) => {
@@ -178,6 +204,9 @@
       const n = visible(ctx.data[c.dataset.count]).length;
       c.textContent = n ? plural(n, 'entry', 'entries') : 'Open registry';
     });
+    // Say plainly that the registries are empty, until something has been released.
+    const emptyNote = document.querySelector('[data-empty-note]');
+    if (emptyNote) emptyNote.hidden = ctx.entries.some(({ e }) => e.status === 'released' || e.status === 'deprecated');
     const latest = document.querySelector('[data-latest]');
     if (latest) {
       const rows = ctx.entries.filter(({ e }) => e.status === 'released').sort((a, b) => byNewest(a.e, b.e)).slice(0, 6);
@@ -211,7 +240,13 @@
     const label = (f, v) => (f.key === 'themes' ? ctx.theme[v]?.label || v : v);
     const newN = entries.filter((e) => visit.isNew(e)).length;
     const state = { q: params.get('q') || '', sort: ['new', 'az', 'updated'].includes(params.get('sort')) ? params.get('sort') : 'new', sel: {} };
-    facets.forEach((f) => { state.sel[f.key] = new Set((params.get(f.key) || '').split(',').filter((v) => f.values.includes(v))); });
+    // One URL parameter per value, so a value with a comma ("Washington, DC") survives a reload. Older links joined the
+    // values with commas in one parameter: a value that is not a known facet value as a whole is still split that way.
+    facets.forEach((f) => {
+      const picked = [];
+      params.getAll(f.key).forEach((raw) => (f.values.includes(raw) ? [raw] : raw.split(',')).forEach((v) => { if (f.values.includes(v)) picked.push(v); }));
+      state.sel[f.key] = new Set(picked);
+    });
 
     mount.insertAdjacentHTML('afterbegin', `
       <div class="reg-browser${facets.length ? '' : ' no-facets'}">
@@ -273,7 +308,7 @@
       const p = new URLSearchParams(location.search);
       const set = (k, v) => (v ? p.set(k, v) : p.delete(k));
       set('q', state.q.trim()); set('sort', state.sort !== 'new' ? state.sort : '');
-      facets.forEach((f) => set(f.key, [...state.sel[f.key]].join(',')));
+      facets.forEach((f) => { p.delete(f.key); state.sel[f.key].forEach((v) => p.append(f.key, v)); });
       const qs = p.toString();
       history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     }
@@ -399,9 +434,9 @@
     })));
     if (onBoards.length) sections.push(['results', 'Results', 'Results on benchmarks', `<div class="table-wrap"><table class="board"><thead><tr><th>Benchmark</th><th>Scores</th><th>Rank</th><th>Date</th></tr></thead><tbody>${onBoards.map(({ r, b, res }) => {
       const m = b.leaderboard.metrics[0];
-      const ranked = b.leaderboard.results.filter((x) => !x.baseline && x.scores[m.key] != null).sort((x, y) => (m.higher_is_better ? y.scores[m.key] - x.scores[m.key] : x.scores[m.key] - y.scores[m.key]));
+      const ranked = b.leaderboard.results.filter((x) => isRanked(x) && x.scores[m.key] != null).sort((x, y) => (m.higher_is_better ? y.scores[m.key] - x.scores[m.key] : x.scores[m.key] - y.scores[m.key]));
       const rank = ranked.indexOf(res) + 1;
-      return `<tr><td class="sys"><a href="${esc(entryHref(r.key, b))}#leaderboard">${esc(b.title)}</a></td><td>${b.leaderboard.metrics.map((mm) => `<span class="score-pill">${esc(mm.label)} <b>${res.scores[mm.key] == null ? '—' : Number(res.scores[mm.key]).toFixed(mm.decimals ?? 2)}${esc(mm.unit || '')}</b></span>`).join(' ')}</td><td>${rank ? `${rank} of ${ranked.length}` : '—'}<small> by ${esc(m.label)}</small></td><td class="date">${esc(fmtDate(res.date))}</td></tr>`;
+      return `<tr><td class="sys"><a href="${esc(entryHref(r.key, b))}#leaderboard">${esc(b.title)}</a></td><td>${b.leaderboard.metrics.map((mm) => `<span class="score-pill">${esc(mm.label)} <b>${res.scores[mm.key] == null ? '—' : Number(res.scores[mm.key]).toFixed(mm.decimals ?? 2)}${esc(mm.unit || '')}</b></span>`).join(' ')}</td><td>${rank ? `${rank} of ${ranked.length}<small> by ${esc(m.label)}</small>` : res.verified === true ? '—' : '<small>Unverified, not ranked</small>'}</td><td class="date">${esc(fmtDate(res.date))}</td></tr>`;
     }).join('')}</tbody></table></div>`]);
     // data
     if (e.preview) sections.push(['preview', 'Preview', 'Data preview', '<div data-slot="preview"><p class="preview-note">Loading the sample…</p></div>']);
@@ -426,7 +461,8 @@
           const local = !ref.site || ref.site === ctx.siteKey;
           const x = local ? findEntry(ctx, ref.registry, ref.id) : null;
           const kind = local ? (ctx.reg[ref.registry]?.singular || ref.registry) : `${ref.site} · ${ref.registry}`;
-          return `<a class="related-card" href="${esc(refHref(ctx, ref))}"><span>${esc(kind)}</span><strong>${esc(x?.title || ref.id)}</strong>${x?.summary ? `<small>${esc(x.summary)}</small>` : ''}</a>`;
+          const far = local || !SITES[ref.site] ? '' : ` data-site="${esc(ref.site)}" data-registry="${esc(ref.registry)}" data-id="${esc(ref.id)}"`;
+          return `<a class="related-card" href="${esc(refHref(ctx, ref))}"${far}><span>${esc(kind)}</span><strong>${esc(x?.title || ref.id)}</strong>${x?.summary ? `<small>${esc(x.summary)}</small>` : ''}</a>`;
         }).join('')}</div>`).join('')}</div>`]);
     }
     // versions
@@ -450,6 +486,16 @@
     regions();
     addEventListener('resize', () => { clearTimeout(regions.t); regions.t = setTimeout(regions, 150); });
 
+    page.querySelectorAll('.related-card[data-site]').forEach((card) => {
+      const { site, registry, id } = card.dataset;
+      sibling(site).then((far) => {
+        const x = (far.data[registry] || []).find((y) => y.id === id && y.status !== 'draft');
+        if (!x) return;
+        card.querySelector('span').textContent = far.reg[registry]?.singular || registry;
+        card.querySelector('strong').textContent = x.title;
+        if (x.summary) { const sm = document.createElement('small'); sm.textContent = x.summary; card.appendChild(sm); }
+      }).catch(() => { /* the card keeps the address it already shows */ });
+    });
     if (e.leaderboard?.results?.length) leaderboard(slot('board'), ctx, e);
     if (e.preview) preview(slot('preview'), e);
     page.addEventListener('click', (ev) => {
@@ -504,26 +550,30 @@
     const holder = el.querySelector('[data-board-table]');
     function draw(say) {
       const m = metrics.find((x) => x.key === state.key);
-      const rows = results.filter((r) => !state.verifiedOnly || r.verified !== false);
       const dir = m.higher_is_better ? -1 : 1;
-      rows.sort((a, b) => (a.scores[m.key] == null) - (b.scores[m.key] == null) || dir * ((a.scores[m.key] ?? 0) - (b.scores[m.key] ?? 0)));
-      const ranked = rows.filter((r) => !r.baseline && r.scores[m.key] != null);
+      const bySort = (a, b) => (a.scores[m.key] == null) - (b.scores[m.key] == null) || dir * ((a.scores[m.key] ?? 0) - (b.scores[m.key] ?? 0));
+      // Ranked and baseline rows first. Unverified submissions follow, unranked, and can be hidden.
+      const main = results.filter((r) => r.baseline || r.verified === true).sort(bySort);
+      const unverified = state.verifiedOnly ? [] : results.filter((r) => !r.baseline && r.verified !== true).sort(bySort);
+      const rows = main.concat(unverified);
+      const ranked = main.filter((r) => isRanked(r) && r.scores[m.key] != null);
       const best = {};
       metrics.forEach((mm) => {
-        const vals = rows.filter((r) => !r.baseline && r.scores[mm.key] != null).map((r) => r.scores[mm.key]);
+        const vals = main.filter((r) => isRanked(r) && r.scores[mm.key] != null).map((r) => r.scores[mm.key]);
         if (vals.length) best[mm.key] = mm.higher_is_better ? Math.max(...vals) : Math.min(...vals);
       });
       const vals = rows.map((r) => r.scores[m.key]).filter((v) => v != null);
       const lo = Math.min(...vals), hi = Math.max(...vals);
-      note.innerHTML = `Sorted by <b>${esc(m.label)}</b>, ${m.higher_is_better ? 'higher is better' : 'lower is better'}. Select a column to re-rank. Baselines are shown for reference and not ranked.`;
+      note.innerHTML = `Sorted by <b>${esc(m.label)}</b>, ${m.higher_is_better ? 'higher is better' : 'lower is better'}. Select a column to re-rank. Only verified results are ranked. Baselines are shown for reference and not ranked.${unverified.length ? ' Unverified submissions are listed below the ranking.' : ''}`;
       if (say) status.textContent = `Showing ${plural(rows.length, 'system')}, sorted by ${m.label}`;
       holder.innerHTML = `
         <div class="table-wrap"><table class="board"><thead><tr><th>#</th><th>System</th>${metrics.map((mm) => `<th aria-sort="${mm.key === state.key ? (mm.higher_is_better ? 'descending' : 'ascending') : 'none'}"><button type="button" data-metric="${esc(mm.key)}">${esc(mm.label)} <span aria-hidden="true">${mm.higher_is_better ? '↑' : '↓'}</span></button></th>`).join('')}<th>Date</th></tr></thead>
-        <tbody>${rows.map((r) => {
+        <tbody>${rows.map((r, i) => {
           const rank = ranked.indexOf(r) + 1;
+          const divider = unverified.length && i === main.length ? `<tr class="board-divider"><th colspan="${metrics.length + 3}" scope="rowgroup">Unverified submissions, not ranked</th></tr>` : '';
           const sys = r.system_ref ? `<a href="${esc(refHref(ctx, r.system_ref))}">${esc(r.system)}</a>` : (r.link ? `<a href="${esc(safeHref(r.link))}" rel="noopener">${esc(r.system)} ↗</a>` : esc(r.system));
-          const tags = `${r.baseline ? ' <span class="pill">baseline</span>' : ''}${r.verified === false ? ' <span class="pill warn">unverified</span>' : r.verified ? ' <span class="pill ok" title="Reproduced from the released artifacts">verified</span>' : ''}`;
-          return `<tr class="${r.baseline ? 'is-baseline' : ''}${rank === 1 ? ' is-top' : ''}"><td class="rank">${rank || '—'}</td><td class="sys">${sys}${tags}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td>${metrics.map((mm) => {
+          const tags = `${r.baseline ? ' <span class="pill">baseline</span>' : ''}${r.verified === true ? ' <span class="pill ok" title="Reproduced from the released artifacts">verified</span>' : r.baseline ? '' : ' <span class="pill warn">unverified</span>'}`;
+          return `${divider}<tr class="${r.baseline ? 'is-baseline' : ''}${r.baseline || r.verified === true ? '' : ' is-unverified'}${rank === 1 ? ' is-top' : ''}"><td class="rank">${rank || '—'}</td><td class="sys">${sys}${tags}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td>${metrics.map((mm) => {
             const v = r.scores[mm.key];
             const isBest = v != null && !r.baseline && v === best[mm.key];
             const bar = mm.key === state.key && v != null && hi > lo ? `<i style="width:${Math.round(((v - lo) / (hi - lo)) * 100)}%"></i>` : '';
@@ -560,7 +610,10 @@
         const vals = body.map((r) => r[j] ?? '');
         const present = vals.filter((v) => v !== '');
         const nums = present.map(Number);
-        const numeric = present.length > 0 && nums.every((v) => !isNaN(v));
+        // Identifiers (GEOID, ZIP) look like numbers but are labels. Use the declared variable type, and treat a leading zero as text.
+        const declared = (e.variables || []).find((v) => v.name === name);
+        const textual = (declared && !['integer', 'number'].includes(declared.type)) || present.some((v) => /^0\d/.test(v.trim()));
+        const numeric = present.length > 0 && !textual && nums.every((v) => !isNaN(v));
         const col = { name, missing: vals.length - present.length, numeric };
         if (numeric) {
           col.min = Math.min(...nums); col.max = Math.max(...nums); col.mean = nums.reduce((s, v) => s + v, 0) / nums.length;

@@ -48,8 +48,8 @@
         <p class="lead">Choose what you want to hear about, then how you want to receive it. Nothing here needs an account on this site.</p>
       </div>
       <aside class="note">
-        <strong>How it works</strong>
-        <p>Each item has a Follow button. It opens a short list of ways to receive that item: email, a feed reader, or GitHub. The raw feed address is also shown, in case the button does not work.</p>
+        <strong>No account needed</strong>
+        <p>Press Follow on anything below. You can get it by email or in a feed reader.</p>
       </aside>
     </div>
 
@@ -91,8 +91,21 @@
         </li>
       </ul>
       <!-- /build:follow registries -->
+      <h3 class="fw-h">Weekly network digest</h3>
+      <!-- build:follow digest -->
+      <ul class="fw-list">
+        <li class="fw-item">
+          <div class="fw-text"><h4>Weekly network digest</h4><p>One summary a week of the new discussions, open calls, events and releases across the four network sites. A digest is published only after a week with activity.</p></div>
+          <div class="fw-actions">
+            <a class="follow-btn" data-follow href="https://urbanscience.ai/feeds/digest.xml" aria-label="Follow Weekly network digest" data-follow-title="Weekly network digest" data-follow-what="A weekly summary of the whole network." data-follow-feed="https://urbanscience.ai/feeds/digest.xml" data-follow-newsletter="true"><svg class="follow-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>Follow</span></a>
+            <a class="fw-raw" href="https://urbanscience.ai/feeds/digest.xml" aria-label="Feed address for Weekly network digest">Feed address</a>
+          </div>
+        </li>
+      </ul>
+      <!-- /build:follow digest -->
 
-      <h3 class="fw-h">One research theme on this site</h3>
+      <details class="follow-group"><summary><h3>One research theme</h3><small>Eight themes, on this site or across the whole network.</small></summary>
+      <div class="follow-group-body">
       <p class="fw-note">The same eight research themes are used on all four network sites. Each Follow button below follows this site only. “Whole network” follows the same theme on every site, including the discussions on City Computing Collective.</p>
       <!-- build:follow themes -->
       <ul class="fw-list">
@@ -162,40 +175,30 @@
         </li>
       </ul>
       <!-- /build:follow themes -->
+      </div></details>
 
-      <h3 class="fw-h">One entry</h3>
+      <details class="follow-group"><summary><h3>One entry</h3><small>Follow a single model, dataset or other entry from its page.</small></summary>
+      <div class="follow-group-body">
       <p class="fw-note">Every entry page has its own Follow button, next to the buttons at the top of the page, named “Follow this dataset”, “Follow this indicator” and so on. It follows that entry only: new versions, a deprecation notice if there is one, and for benchmarks every new leaderboard result. Open any dataset, indicator or method in a registry to find it.</p>
+      </div></details>
 
-      <h3 class="fw-h">Weekly network digest</h3>
-      <!-- build:follow digest -->
-      <ul class="fw-list">
-        <li class="fw-item">
-          <div class="fw-text"><h4>Weekly network digest</h4><p>One summary a week of the new discussions, open calls, events and releases across the four network sites. A digest is published only after a week with activity.</p></div>
-          <div class="fw-actions">
-            <a class="follow-btn" data-follow href="https://urbanscience.ai/feeds/digest.xml" aria-label="Follow Weekly network digest" data-follow-title="Weekly network digest" data-follow-what="A weekly summary of the whole network." data-follow-feed="https://urbanscience.ai/feeds/digest.xml" data-follow-newsletter="true"><svg class="follow-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>Follow</span></a>
-            <a class="fw-raw" href="https://urbanscience.ai/feeds/digest.xml" aria-label="Feed address for Weekly network digest">Feed address</a>
-          </div>
-        </li>
-      </ul>
-      <!-- /build:follow digest -->
     </section>
 
-    <section id="channels">
-      <div class="eyebrow">How the channels work</div>
-      <h2>Four ways to receive updates.</h2>
-      <ul class="fw-channels">
+    <section id="channels" class="follow-folded follow-folded-first">
+      <details class="follow-group"><summary><h2>Four ways to receive updates.</h2><small>Email, feed reader, calendar and GitHub.</small></summary>
+      <div class="follow-group-body"><ul class="fw-channels">
         <li><p><strong>Email:</strong> Blogtrottr, a free third-party service, can email you each new item. It shows ads, and every email has an unsubscribe link.</p></li>
         <li><p><strong>Feed reader:</strong> apps such as Feedly collect updates from many sites in one place. Copy the address and add it to your reader.</p></li>
         <li><p><strong>Calendar:</strong> subscribe once and new events appear in your calendar by themselves. Google Calendar can take up to a day to show changes.</p></li>
         <li><p><strong>GitHub:</strong> if you have a GitHub account, open the repository, choose Watch, then Custom, and tick Releases. GitHub then notifies you of every new release.</p></li>
       </ul>
       <p class="fw-note">UrbanProbe has no calendar of its own. The events and deadlines calendars are on <a href="https://citycomputingcollective.com/follow.html" rel="noopener">City Computing Collective</a>.</p>
+      </div></details>
     </section>
 
-    <section id="stop">
-      <div class="eyebrow">Stop following</div>
-      <h2>You can leave at any time.</h2>
-      <p class="intro">Each service keeps its own list, so you stop in the same place where you started.</p>
+    <section id="stop" class="follow-folded">
+      <details class="follow-group"><summary><h2>You can leave at any time.</h2><small>Each service keeps its own list, so you stop in the same place where you started.</small></summary>
+      <div class="follow-group-body">
       <ul class="fw-channels">
         <li><p><strong>Email:</strong> every email has an unsubscribe link. Use it.</p></li>
         <li><p><strong>Feed reader:</strong> remove the feed from your reader.</p></li>
@@ -203,6 +206,7 @@
         <li><p><strong>GitHub:</strong> open the repository, choose Watch, and choose Unwatch.</p></li>
       </ul>
       <p class="fw-privacy">This site does not store anything about you. Email and reader services are run by the companies named here.</p>
+      </div></details>
     </section>
   </main>
 

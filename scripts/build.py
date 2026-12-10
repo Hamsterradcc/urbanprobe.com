@@ -132,7 +132,7 @@ def follow_block(arg):
                                 f"New and updated {SITE['name']} entries tagged with this theme.", None, "\n" + net)
     elif arg == "digest":
         rows += follow_item("Weekly network digest",
-                            "One summary a week of the new discussions, open calls, events and releases across the four network sites. A digest is published only after a week with activity.",
+                            "One summary a week of the new discussions, open calls, events and releases across the City Computing Collective, XUrbanAI and UrbanProbe. A digest is published only after a week with activity.",
                             f"{NETWORK}/feeds/digest.xml", "A weekly summary of the whole network.", None, newsletter=True)
     else:
         raise ValueError(arg)
@@ -255,6 +255,8 @@ def card_url(r, e):
 
 
 def entry_date(e):
+    """The date of a deprecation (and the sitemap's lastmod): updated, else the latest changelog date, else released.
+    The lab's build_network.py and network.js use the same rule."""
     log = [c["date"] for c in e.get("changelog", []) or []]
     return e.get("updated") or (max(log) if log else None) or e.get("released")
 
@@ -264,10 +266,11 @@ def cats(r, e, kind):
 
 
 def version_items(r, e, data):
-    """One item per changelog version, or one for the current version when there is no changelog."""
+    """One item per changelog version, or one for the current version when there is no changelog.
+    A version is dated by its changelog date, or by "released" when there is no changelog. Never by "updated"."""
     out = []
     log = sorted(e.get("changelog", []) or [], key=lambda c: (c["date"], c["version"]))
-    steps = [(c["version"], c["date"], c["note"]) for c in log] or [(e.get("version", ""), e.get("updated") or e.get("released"), None)]
+    steps = [(c["version"], c["date"], c["note"]) for c in log] or [(e.get("version", ""), e.get("released"), None)]
     seen = set()
     for version, date, note in steps:
         if version in seen:  # a repeated version would reuse its guid; the first entry wins

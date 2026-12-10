@@ -527,7 +527,8 @@
           "then": {
             "required": [
               "version",
-              "released"
+              "released",
+              "updated"
             ]
           }
         }

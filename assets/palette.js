@@ -24,7 +24,7 @@
     b.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K' : 'Control+K');
   });
 
-  let dialog, input, list, items = [], active = 0, sources = null;
+  let dialog, input, list, items = [], active = 0, sources = null, before = null;
 
   function build() {
     dialog = document.createElement('dialog');
@@ -145,7 +145,15 @@
     if (!item) return;
     if (item.follow && window.Follow && !newTab) {
       dialog.close();
-      setTimeout(() => window.Follow.open(item.follow), 0);
+      setTimeout(() => {
+        // The Follow dialog returns focus to whatever was focused when it opened. Make that the control the visitor had
+        // before the palette (or the palette button, or the page), not the page body.
+        const usable = (el) => el && el !== document.body && el.isConnected && typeof el.focus === 'function' && (el.offsetParent !== null || el === document.activeElement);
+        let back = [before, ...document.querySelectorAll('[data-palette]')].find(usable);
+        if (!back) { back = document.getElementById('main'); if (back && back.tabIndex < 0) back.setAttribute('tabindex', '-1'); }
+        if (back) back.focus({ preventScroll: true });
+        window.Follow.open(item.follow);
+      }, 0);
       return;
     }
     const href = item.external ? item.href : link(item.href);
@@ -157,6 +165,7 @@
   function open() {
     if (!dialog) build();
     if (dialog.open) return;
+    before = document.activeElement;
     input.value = '';
     dialog.showModal();
     input.focus();

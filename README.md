@@ -30,7 +30,7 @@ data/schema.json ──► scripts/build.py ──► field lists in index, stan
 
 - **Change a field**: edit `data/schema.json`, then run `python scripts/build.py`. It rewrites the content between `<!-- build:... -->` markers in the pages and regenerates the issue forms. Do not edit those blocks by hand.
 - **Add a resource**: add an object to the right array in `data/registry.json`, then run `python scripts/validate.py`. Resources with `status: "draft"` are kept but not shown.
-- **CI**: `.github/workflows/validate.yml` runs both scripts with `--check` on every push and pull request. `.github/workflows/releases.yml` creates GitHub Releases (see below).
+- **CI**: a pull request runs `validate.py` and `build.py` (`.github/workflows/validate.yml`); out-of-date generated files do not fail it. When a change reaches `main`, `.github/workflows/build.yml` validates the data, runs `python scripts/build.py`, commits the changed feeds, sitemap, issue forms and generated page blocks (as `github-actions[bot]`), and finishes with `build.py --check`, which fails if anything is still out of date. So an entry can be added by editing `data/registry.json` on GitHub; nobody has to run the build by hand. `.github/workflows/releases.yml` creates GitHub Releases (see below).
 
 ### Resource fields
 
@@ -38,9 +38,10 @@ data/schema.json ──► scripts/build.py ──► field lists in index, stan
 | --- | --- | --- |
 | `id`, `title`, `summary`, `status` | always | `id` is a lowercase slug used in the URL; `status` is `draft`, `released` or `deprecated` |
 | `version`, `released` | released, deprecated | semantic version; ISO date |
+| `updated` | deprecated (required), otherwise optional | ISO date. For a deprecated entry it is the date of the deprecation, which dates the "Deprecated: ..." feed item |
 | `authors`, `license`, `links`, `citation`, `card` | released | `links` is a list of `{label, href}`; the first link is the primary button |
 | `card` fields | released | every field defined for the registry; placeholders such as "TBD" or "to follow" fail validation |
-| `access`, `updated`, `tags`, `url`, `replaced_by`, `themes`, `cities`, `doi`, `usage`, `related`, `changelog`, `spatial_unit`, `period`, `formats`, `variables`, `preview`, `distributions` | optional | `access` states access conditions; `url` points to an external card; `replaced_by` names the id that supersedes a deprecated resource |
+| `access`, `tags`, `url`, `replaced_by`, `themes`, `cities`, `doi`, `usage`, `related`, `changelog`, `spatial_unit`, `period`, `formats`, `variables`, `preview`, `distributions` | optional | `access` states access conditions; `url` points to an external card; `replaced_by` names the id that supersedes a deprecated resource |
 
 ### Preview and examples
 
@@ -61,7 +62,6 @@ Shared by XUrbanAI and UrbanProbe (`assets/site.js`, `assets/palette.js`):
 
 - **Faceted browsing** on every registry page: filters declared per registry in `x-registries[].facets` of the schema, with counts, search, sort, and the state kept in the URL.
 - **Entry pages** in sections with an in-page navigation: the card, then whatever the entry provides:
-  - `leaderboard` (benchmarks): sortable by any metric, baselines shown but not ranked, a verified-only toggle; systems that appear on a leaderboard show their results on their own page.
   - `preview` (a CSV sample of at most 1 MB): first rows and per-column statistics; `variables`: a data dictionary; `distributions`: files to download.
   - `usage`: a copyable snippet; `related`: links to other entries, shown in both directions using the labels in `x-relations`; `changelog`: a version timeline; `citation` plus a generated BibTeX entry; `doi`.
   - schema.org metadata (`Dataset` or `SoftwareSourceCode`), so dataset search engines can index entries.
@@ -69,7 +69,7 @@ Shared by XUrbanAI and UrbanProbe (`assets/site.js`, `assets/palette.js`):
 - **Command palette** (`Ctrl K` / `⌘K`): entries, registries, standard fields, themes, and proposal forms.
 - **Follow**: a bell in the header, `follow.html`, a Follow button on the home page, every registry page and every entry page, and feeds for releases, each registry, each theme and each entry (see below).
 
-The validator also checks that related entries and leaderboard systems exist, that scores use declared metrics, that changelogs list the current version once per version, that local previews exist, that no text contains a control character (feeds cannot carry them), and that links use `http(s)` or site addresses only.
+The validator also checks that related entries exist, that that changelogs list the current version once per version, that local previews exist, that no text contains a control character (feeds cannot carry them), and that links use `http(s)` or site addresses only.
 
 ## Following, feeds and releases
 
@@ -77,14 +77,16 @@ Visitors can follow what they care about by email, in a feed reader, or on GitHu
 
 ### Feeds
 
-`scripts/build.py` writes every feed from `data/registry.json` and `data/schema.json`. Feeds are RSS 2.0, newest first, at most 50 items, and deterministic: dates come from the data and never from the build time, so a file changes only when content changes. CI runs `python scripts/build.py --check`. All registry and theme feeds are written even when empty, so every advertised address works.
+`scripts/build.py` writes every feed from `data/registry.json` and `data/schema.json`. Feeds are RSS 2.0, newest first, at most 50 items, and deterministic: dates come from the data and never from the build time, so a file changes only when content changes. The `build.yml` workflow regenerates them on `main` and ends with `python scripts/build.py --check`. All registry and theme feeds are written even when empty, so every advertised address works.
 
 | File | What it contains |
 | --- | --- |
 | `feeds/releases.xml` | One item per released resource and changelog version (or one for the current version when there is no changelog), plus a "Deprecated: ..." item for deprecated resources |
 | `feeds/datasets.xml`, `feeds/indicators.xml`, `feeds/methods.xml` | The same items for one registry |
 | `feeds/theme-<slug>.xml` | The same items for one of the eight research themes, on this site only. The feed for the same theme across all four network sites is `https://urbanscience.ai/feeds/theme-<slug>.xml` |
-| `feeds/entry-<registry>-<id>.xml` | One resource: its versions, its deprecation notice, and for benchmarks every leaderboard result ("New result on ...: ..."). Feeds of resources that no longer exist are deleted by the build |
+| `feeds/entry-<registry>-<id>.xml` | One resource: its versions and its deprecation notice. Feeds of resources that no longer exist are deleted by the build |
+
+Dates: a release item is dated by the changelog date of its version, or by `released` when there is no changelog (never by `updated`). A deprecation item is dated by `updated`, else the latest changelog date, else `released`. The lab site (`urbanscience.ai`) uses the same rule.
 
 Item guids are `urbanprobe-<registry>-<id>-v<version>`, `...-<id>-deprecated` and `...-<id>-result-<system>-<date>`, and are never reused. `sitemap.xml` is generated too: the static pages, `follow.html`, and one `entry.html?registry=...&id=...` with `lastmod` for every released resource.
 

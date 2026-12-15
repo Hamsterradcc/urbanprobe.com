@@ -249,6 +249,7 @@
       "status": "deprecated",
       "version": "1.0.0",
       "released": "2025-11-01",
+      "updated": "2026-02-10",
       "replaced_by": "example-indicator",
       "themes": [
         "climate"

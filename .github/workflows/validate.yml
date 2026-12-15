@@ -1,10 +1,10 @@
 name: Validate registry
 
-# Checks that data/registry.json follows data/schema.json and the published standard,
-# and that the generated field lists and issue forms are in sync with the schema.
+# Runs on every pull request. Checks that data/registry.json follows data/schema.json and the published standard,
+# and that scripts/build.py still runs. Generated files (feeds, sitemap, field lists) being out of date does not fail
+# a pull request: contributors only edit data/registry.json, and the "Rebuild generated files" workflow regenerates
+# them after the change reaches main.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -15,13 +15,18 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install jsonschema
         run: pip install "jsonschema>=4.18"
-      - name: Generated content is up to date
-        run: python scripts/build.py --check
       - name: Registry data is valid
         run: python scripts/validate.py
+      - name: The build runs
+        run: python scripts/build.py
+      - name: Say if generated files are out of date
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::notice::Generated files (feeds, sitemap, field lists) will be regenerated automatically after this change is merged into main."
+          fi

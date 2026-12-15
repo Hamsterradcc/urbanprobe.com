@@ -1,0 +1,65 @@
+name: Rebuild generated files
+
+# Feeds, sitemap.xml, the per-registry issue forms and the generated blocks in the HTML pages are written by
+# scripts/build.py from data/registry.json and data/schema.json. When a change reaches main (including an edit made
+# directly on GitHub), this workflow runs the build and commits whatever changed, so nobody has to run it by hand.
+#
+# A push made with the workflow token does not start other workflows. That is fine here: the commit only touches generated
+# files, and releases.yml (which reacts to data/registry.json) is started by the original push, not by this commit.
+# It also does not start a GitHub Pages build, so the step after the commit requests one.
+# The last step runs build.py --check, so main can never be left with stale generated files without this workflow failing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install jsonschema
+        run: pip install "jsonschema>=4.18"
+      - name: Registry data is valid
+        run: python scripts/validate.py
+      - name: Regenerate
+        run: python scripts/build.py
+      - name: Commit what changed
+        id: commit
+        run: |
+          git add -A -- feeds sitemap.xml '*.html' .github/ISSUE_TEMPLATE
+          if git diff --cached --quiet; then
+            echo "Generated files were already up to date."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Regenerate feeds, sitemap and generated pages"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish the site
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A commit pushed with the workflow token does not start a GitHub Pages build
+          # (https://docs.github.com/en/actions/concepts/security/github_token), so ask for one.
+          # This has the same effect as a push to main and needs no extra commit.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
+          echo "Requested a GitHub Pages build."
+
+      - name: Generated content is up to date
+        run: python scripts/build.py --check
